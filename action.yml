@@ -1,0 +1,51 @@
+name: "PageGuard Privacy & Compliance Scanner"
+description: "Privacy scan + compliance gate for every PR. Detects tracking tech, scores risk, and fails builds that exceed your threshold."
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  api-key:
+    description: "PageGuard API key (required for document generation)"
+    required: false
+  scan-path:
+    description: "Path to scan (default: repository root)"
+    required: false
+    default: "."
+  url:
+    description: "Website URL to scan (instead of local scan)"
+    required: false
+  generate-docs:
+    description: "Generate legal documents on push to main (requires api-key)"
+    required: false
+    default: "false"
+  fail-on-critical:
+    description: "Fail the check if critical compliance gaps are found"
+    required: false
+    default: "false"
+  risk-threshold:
+    description: "Risk score threshold (0-100). Fails if score exceeds this."
+    required: false
+    default: "70"
+  compliance-gate:
+    description: "Alias for fail-on-critical. Fails check if risk exceeds threshold."
+    required: false
+    default: "false"
+
+outputs:
+  score:
+    description: "Risk score (0-100)"
+  technologies-count:
+    description: "Number of technologies detected"
+  gaps-count:
+    description: "Number of compliance gaps found"
+  scan-id:
+    description: "Scan ID for generating documents"
+  compliance-json:
+    description: "Full compliance report as JSON string"
+  report-url:
+    description: "URL to full scan report on getpageguard.com"
+
+runs:
+  using: "node20"
+  main: "dist/index.js"
