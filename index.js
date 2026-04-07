@@ -1,61 +1,11 @@
 const core = require("@actions/core");
 const github = require("@actions/github");
 const crypto = require("crypto");
-const { readFileSync, existsSync, writeFileSync, mkdirSync } = require("fs");
+const { existsSync, writeFileSync, mkdirSync, readFileSync } = require("fs");
 const { resolve, dirname } = require("path");
 
 const API_BASE = "https://www.getpageguard.com";
 
-// Load public signatures (bundled with action)
-const signatures = require("./lib/signatures.json");
-
-function scanDependencies(projectPath) {
-  const detected = [];
-  const files = {};
-
-  const pkgPath = resolve(projectPath, "package.json");
-  if (existsSync(pkgPath)) {
-    try {
-      files["package.json"] = readFileSync(pkgPath, "utf-8");
-    } catch {}
-  }
-
-  const configFiles = [
-    "next.config.js", "next.config.mjs", "nuxt.config.ts",
-    "vite.config.ts", "app.json", "angular.json",
-  ];
-  for (const f of configFiles) {
-    const fPath = resolve(projectPath, f);
-    if (existsSync(fPath)) {
-      try { files[f] = readFileSync(fPath, "utf-8"); } catch {}
-    }
-  }
-
-  const allContent = Object.values(files).join("\n");
-  const deps = files["package.json"]
-    ? (() => {
-        try {
-          const pkg = JSON.parse(files["package.json"]);
-          return { ...pkg.dependencies, ...pkg.devDependencies };
-        } catch { return {}; }
-      })()
-    : {};
-
-  for (const sig of signatures) {
-    let matched = false;
-    for (const dep of sig.dependencies) {
-      if (deps[dep]) { matched = true; break; }
-    }
-    if (!matched) {
-      for (const pattern of sig.patterns) {
-        if (allContent.includes(pattern)) { matched = true; break; }
-      }
-    }
-    if (matched) detected.push(sig);
-  }
-
-  return detected;
-}
 
 function buildComment(techs, url, scanId, { gateEnabled, gatePass, score, threshold } = {}) {
   const totalData = techs.reduce((sum, t) => sum + t.dataTypeCount, 0);
@@ -116,39 +66,37 @@ async function run() {
     const riskThreshold = parseInt(core.getInput("risk-threshold") || "70", 10);
     const gateEnabled = failOnCritical || complianceGate;
 
+    if (!url && !apiKey) {
+      core.setFailed("PageGuard requires either a `url` or `api-key` input. Add one to your workflow — see https://github.com/pageguard/pageguard-action for setup instructions.");
+      return;
+    }
+
     let techs, scanId, score, gapsCount = 0, complianceGaps;
 
-    if (url) {
-      // Remote URL scan
-      const headers = {
-        "Content-Type": "application/json",
-        "User-Agent": "PageGuard-Action/1.0",
-      };
-      if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
+    // Remote URL scan
+    const headers = {
+      "Content-Type": "application/json",
+      "User-Agent": "PageGuard-Action/1.0",
+    };
+    if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
 
-      const res = await fetch(`${API_BASE}/api/v1/scan`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ url }),
-      });
+    const res = await fetch(`${API_BASE}/api/v1/scan`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ url }),
+    });
 
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
-
-      const result = await res.json();
-      techs = result.technologies;
-      scanId = result.id;
-      score = result.riskScore?.score || 0;
-      complianceGaps = result.complianceGaps;
-      gapsCount = complianceGaps?.length || 0;
-    } else {
-      // Local dependency scan
-      const projectPath = resolve(process.env.GITHUB_WORKSPACE || ".", scanPath);
-      techs = scanDependencies(projectPath);
-      score = Math.min(100, techs.length * 15); // Simple heuristic
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || `HTTP ${res.status}`);
     }
+
+    const result = await res.json();
+    techs = result.technologies;
+    scanId = result.id;
+    score = result.riskScore?.score || 0;
+    complianceGaps = result.complianceGaps;
+    gapsCount = complianceGaps?.length || 0;
 
     // Build report URL
     const reportUrl = scanId

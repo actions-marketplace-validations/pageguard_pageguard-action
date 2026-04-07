@@ -77,11 +77,12 @@ The artifact is useful for audit trails, downstream jobs, and integrations with 
 |---|---|---|---|
 | `compliance-gate` | No | `false` | **Recommended.** Fail the check if risk score exceeds `risk-threshold`. |
 | `risk-threshold` | No | `70` | Score ceiling (0–100). Raise it to warn-only; lower it to enforce stricter compliance. |
-| `scan-path` | No | `.` | Path to scan within the repository. |
-| `url` | No | — | Scan a live website URL instead of local files. |
-| `api-key` | No | — | PageGuard API key — required for `generate-docs` and higher scan quotas. |
+| `url` | Yes* | — | Website URL to scan. Required unless `api-key` is provided. |
+| `api-key` | Yes* | — | PageGuard API key. Required unless `url` is provided. Unlocks `generate-docs` and higher scan quotas. |
 | `generate-docs` | No | `false` | Auto-generate updated legal documents on push to main. |
 | `fail-on-critical` | No | `false` | Legacy alias for `compliance-gate`. |
+
+*One of `url` or `api-key` is required.
 
 ---
 
